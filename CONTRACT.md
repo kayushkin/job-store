@@ -10,7 +10,9 @@ to approve. Nothing self-approves.
 
 Module `github.com/kayushkin/job-store`, root package `jobstore`, binary `cmd/job-store`.
 Env: `JOB_STORE_ADDR` (default `:8311`), `JOB_STORE_DATA_DIR` (default `~/.config/job-store`),
-`NOTEBOARD_URL` (default `http://localhost:8191`). `GET /settings` describes all three with the
+`NOTEBOARD_URL` (default `http://localhost:8191`), `JOB_STORE_LLM_BRIDGE_URL` and
+`JOB_STORE_LLM_BRIDGE_TOKEN_FILE` (both unset; set together, the task routes use llm-bridge-server's
+`/issues/items` with that file's service principal token). `GET /settings` describes all five with the
 value in force and where it came from (llm-bridge `servicesettings`); nothing is writable.
 SQLite at `<data dir>/job-store.db`, WAL, `?_foreign_keys=on`.
 

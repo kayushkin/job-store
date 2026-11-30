@@ -25,9 +25,17 @@ const DefaultNoteboardURL = "http://localhost:8191"
 // NoteboardClient reads and writes todos in noteboard, which owns them. job-store
 // stores their ids and never their content, so every call here is a read-through
 // or a create — there is no cache to go stale.
+//
+// Once llm-bridge-server absorbs noteboard, the todos are its issues: the same
+// items, ids and fields at /issues/items, behind a credential.
 type NoteboardClient struct {
-	BaseURL string
-	HTTP    *http.Client
+	// TodoItemsURL is where todos are listed, created and read one by one:
+	// noteboard's /api/items, or the bridge's /issues/items.
+	TodoItemsURL string
+	// BridgeToken, when set, is sent as Authorization: Bearer: the token of
+	// the service principal job-store calls the bridge as.
+	BridgeToken string
+	HTTP        *http.Client
 }
 
 // NewNoteboardClient builds a client for baseURL. An empty baseURL means
@@ -42,9 +50,35 @@ func NewNoteboardClient(baseURL string) *NoteboardClient {
 		baseURL = DefaultNoteboardURL
 	}
 	return &NoteboardClient{
-		BaseURL: strings.TrimSuffix(baseURL, "/"),
-		HTTP:    &http.Client{Timeout: 5 * time.Second},
+		TodoItemsURL: strings.TrimSuffix(baseURL, "/") + "/api/items",
+		HTTP:         &http.Client{Timeout: 5 * time.Second},
 	}
+}
+
+// NewBridgeNoteboardClient reads and writes the todos through the
+// llm-bridge-server at bridgeURL, as the service principal bridgeToken names.
+func NewBridgeNoteboardClient(bridgeURL, bridgeToken string) *NoteboardClient {
+	return &NoteboardClient{
+		TodoItemsURL: strings.TrimSuffix(bridgeURL, "/") + "/issues/items",
+		BridgeToken:  bridgeToken,
+		HTTP:         &http.Client{Timeout: 5 * time.Second},
+	}
+}
+
+// do sends request with the bridge token when the client has one.
+func (c *NoteboardClient) do(request *http.Request) (*http.Response, error) {
+	if c.BridgeToken != "" {
+		request.Header.Set("Authorization", "Bearer "+c.BridgeToken)
+	}
+	return c.HTTP.Do(request)
+}
+
+func (c *NoteboardClient) get(url string) (*http.Response, error) {
+	request, err := http.NewRequest(http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
+	}
+	return c.do(request)
 }
 
 // itemURL returns the address of one noteboard item.
@@ -57,7 +91,7 @@ func NewNoteboardClient(baseURL string) *NoteboardClient {
 // receive the wrong entity rather than an error. PathEscape keeps the id one
 // path segment whatever it contains.
 func (c *NoteboardClient) itemURL(noteboardID string) string {
-	return strings.TrimSuffix(c.BaseURL, "/") + "/api/items/" + neturl.PathEscape(noteboardID)
+	return c.TodoItemsURL + "/" + neturl.PathEscape(noteboardID)
 }
 
 // GetItem reads one noteboard item and returns it exactly as noteboard served
@@ -66,7 +100,7 @@ func (c *NoteboardClient) itemURL(noteboardID string) string {
 // something noteboard owns.
 func (c *NoteboardClient) GetItem(noteboardID string) (json.RawMessage, error) {
 	url := c.itemURL(noteboardID)
-	resp, err := c.HTTP.Get(url)
+	resp, err := c.get(url)
 	if err != nil {
 		return nil, fmt.Errorf("%w: GET %s: %v", ErrNoteboard, url, err)
 	}
@@ -95,8 +129,8 @@ func (c *NoteboardClient) OpenTodoIDs() (map[string]bool, error) {
 	// No limit parameter: noteboard applies a limit only when one is greater than
 	// zero, so omitting it returns every open todo rather than a truncated page
 	// that would silently undercount.
-	url := c.BaseURL + "/api/items?type=todo&status=open&include_held=true"
-	resp, err := c.HTTP.Get(url)
+	url := c.TodoItemsURL + "?type=todo&status=open&include_held=true"
+	resp, err := c.get(url)
 	if err != nil {
 		return nil, fmt.Errorf("%w: GET %s: %v", ErrNoteboard, url, err)
 	}
@@ -146,8 +180,13 @@ func (c *NoteboardClient) CreateTodo(todo NoteboardTodo) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("%w: encoding todo %q: %v", ErrNoteboard, todo.Title, err)
 	}
-	url := c.BaseURL + "/api/items"
-	resp, err := c.HTTP.Post(url, "application/json", bytes.NewReader(payload))
+	url := c.TodoItemsURL
+	request, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(payload))
+	if err != nil {
+		return "", fmt.Errorf("%w: POST %s: %v", ErrNoteboard, url, err)
+	}
+	request.Header.Set("Content-Type", "application/json")
+	resp, err := c.do(request)
 	if err != nil {
 		return "", fmt.Errorf("%w: POST %s: %v", ErrNoteboard, url, err)
 	}

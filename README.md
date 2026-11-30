@@ -36,6 +36,11 @@ JOB_STORE_ADDR=:8311 ./job-store  # or run it directly
 - `JOB_STORE_ADDR` — listen address, default `:8311`
 - `JOB_STORE_DATA_DIR` — default `~/.config/job-store`; holds `job-store.db` (WAL) and `blobs/`
 - `NOTEBOARD_URL` — where application tasks are read and created, default `http://localhost:8191`
+- `JOB_STORE_LLM_BRIDGE_URL` and `JOB_STORE_LLM_BRIDGE_TOKEN_FILE` — both unset by default. Set
+  together, application tasks are read and created at llm-bridge-server's `/issues/items`, where the
+  todos live once the bridge absorbs noteboard, as the service principal whose token is the file's
+  `LLM_BRIDGE_SERVICE_PRINCIPAL_TOKEN` line (mode 600); `NOTEBOARD_URL` must then be unset. One set
+  without the other stops the start.
 
 All three are declared in `settings.go` and described, with the values in force, at `GET /settings`.
 A set `JOB_STORE_` variable that is not declared there stops the service at boot.

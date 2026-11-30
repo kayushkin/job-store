@@ -25,7 +25,11 @@ func main() {
 		log.Fatalf("open store: %v", err)
 	}
 	defer store.Close()
-	store.SetNoteboardBaseURL(settings.String(jobstore.SettingNoteboardURL))
+	noteboard, err := jobstore.NoteboardClientFromSettings(settings)
+	if err != nil {
+		log.Fatalf("read settings: %v", err)
+	}
+	store.SetNoteboardClient(noteboard)
 
 	mux := http.NewServeMux()
 	jobstore.RegisterHandlers(mux, store)
@@ -38,7 +42,7 @@ func main() {
 	}
 
 	go func() {
-		log.Printf("job-store listening on %s (data=%s)", addr, store.DataDir())
+		log.Printf("job-store listening on %s (data=%s, todos at %s, through llm-bridge-server: %t)", addr, store.DataDir(), noteboard.TodoItemsURL, noteboard.BridgeToken != "")
 		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Fatalf("listen: %v", err)
 		}

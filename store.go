@@ -72,6 +72,13 @@ func (s *Store) SetNoteboardBaseURL(baseURL string) {
 	s.noteboard = NewNoteboardClient(baseURL)
 }
 
+// SetNoteboardClient makes client this store's way to the todos: the command
+// calls it with NoteboardClientFromSettings, which may point it at
+// llm-bridge-server instead of noteboard.
+func (s *Store) SetNoteboardClient(client *NoteboardClient) {
+	s.noteboard = client
+}
+
 // DefaultDataDir is where the DB lives when JOB_STORE_DATA_DIR is unset.
 func DefaultDataDir() string {
 	home, err := os.UserHomeDir()
